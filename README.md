@@ -25,7 +25,7 @@ and full **Swagger API docs** at `/docs`.
 | Nice to have: alternative routes | `alternatives=true` returns a second-best route | `app/routing.py` |
 | Nice to have: incident status updates | `PATCH /incidents/{id}` marks an incident `resolved` | `app/incidents.py` |
 | Nice to have: Swagger docs | Interactive docs with ready examples at `/docs` | FastAPI |
-| Nice to have: unit tests and architecture diagram | 30 pytest tests; Mermaid diagram below | `tests/` |
+| Nice to have: unit tests and architecture diagram | 33 pytest tests; Mermaid diagram below | `tests/` |
 | Extra: visual UI | Map page: route highlighting, click a road to report, one-click resolve | `static/index.html` |
 
 ## Tech stack
@@ -69,7 +69,7 @@ Stop the server with `Ctrl+C`. Restarting the server clears all incidents.
 python -m pytest -v
 ```
 - `tests/test_routing.py` - cost rule and Dijkstra (13 tests)
-- `tests/test_incidents.py` - incidents API (11 tests)
+- `tests/test_incidents.py` - incidents API, including duplicate reports (14 tests)
 - `tests/test_api.py` - the full demo story end to end over HTTP, plus the UI page (6 tests)
 
 ## How it works
@@ -118,9 +118,9 @@ flowchart LR
 | GET | `/` | - | map UI (HTML) | - |
 | GET | `/graph` | - | all nodes and roads, each road with its active incidents | - |
 | GET | `/route` | `origin`, `destination`, `alternatives` (bool, default false) | route | 404 unknown node, 404 no path, 422 missing param |
-| POST | `/incidents` | `{"road_id", "type", "description"}` | 201 incident | 404 unknown road, 422 bad type |
+| POST | `/incidents` | `{"road_id", "type", "description"}` | 201 incident | 404 unknown road, 409 same type already active on that road, 422 bad type |
 | GET | `/incidents` | `status` = `active` (default), `resolved` or `all` | list of incidents | 422 |
-| PATCH | `/incidents/{id}` | `{"status": "resolved"}` | updated incident | 404 unknown id, 422 |
+| PATCH | `/incidents/{id}` | `{"status": "resolved"}` | updated incident | 404 unknown id, 409 re-activating would duplicate, 422 |
 
 Errors always look like `{"detail": "message"}`.
 
@@ -187,6 +187,9 @@ then press Resolve on each.
   `No route from A to F: all paths are blocked by closures`.
 - **Origin equals destination** -> path `[origin]`, distance and cost 0.
 - **Unknown road** when reporting -> 404 `Unknown road: R99`.
+- **Duplicate report** (same type already active on the same road) -> 409
+  `A accident on R2 is already reported (incident #1)...`, so one crash is never counted twice.
+  A different type on the same road is still accepted, and the same type can be reported again once resolved.
 - **Bad incident type, bad status, missing query parameter, description over 200 characters** -> 422.
 - **Unknown incident id** on PATCH -> 404 `Incident 99 not found`.
 - **Resolved incidents** are ignored; several incidents on one road add up.

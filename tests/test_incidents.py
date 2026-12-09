@@ -110,3 +110,28 @@ def test_reset_store_restarts_ids():
     reset_store()
     assert get_active_incidents() == []
     assert report().json()["id"] == 1
+
+
+def test_duplicate_active_incident_rejected_409():
+    first = report(road_id="R2", type="accident")
+    assert first.status_code == 201
+    duplicate = report(road_id="R2", type="accident", description="Same crash again")
+    assert duplicate.status_code == 409
+    assert "#1" in duplicate.json()["detail"]
+    # Only one active incident is stored, so the road is not penalised twice.
+    assert len(get_active_incidents()) == 1
+
+
+def test_different_type_or_road_still_allowed():
+    assert report(road_id="R2", type="accident").status_code == 201
+    assert report(road_id="R2", type="obstruction").status_code == 201
+    assert report(road_id="R3", type="accident").status_code == 201
+
+
+def test_can_report_again_after_resolving():
+    report(road_id="R2", type="accident")
+    client.patch("/incidents/1", json={"status": "resolved"})
+    again = report(road_id="R2", type="accident")
+    assert again.status_code == 201
+    # Re-activating the old one now would duplicate the new one -> 409.
+    assert client.patch("/incidents/1", json={"status": "active"}).status_code == 409
