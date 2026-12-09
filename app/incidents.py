@@ -31,13 +31,33 @@ def reset_store() -> None:
     _next_id = 1
 
 
-@router.post("", response_model=Incident, status_code=201)
+def _reject_duplicate(road_id: str, type: str, ignore_id: int | None = None) -> None:
+    """409 if an ACTIVE incident of this type is already on this road.
+
+    Different types on one road are fine (they add up), and once the first one
+    is resolved the same type can be reported again.
+    """
+    for incident in _incidents.values():
+        if (incident["status"] == "active" and incident["road_id"] == road_id
+                and incident["type"] == type and incident["id"] != ignore_id):
+            raise HTTPException(
+                status_code=409,
+                detail=f"A {type} on {road_id} is already reported (incident #{incident['id']}). "
+                       f"Resolve it first to report a new one.",
+            )
+
+
+@router.post("", response_model=Incident, status_code=201,
+             responses={409: {"description": "Same incident type already active on this road"}})
 def create_incident(body: IncidentCreate) -> dict:
     """Report a new incident on a road. It starts as "active"."""
     global _next_id
     # The road must exist on the map, otherwise 404 with a clear message.
     if body.road_id not in get_graph()["roads"]:
         raise HTTPException(status_code=404, detail=f"Unknown road: {body.road_id}")
+
+    # No duplicates: the same type already active on this road would count twice in the cost.
+    _reject_duplicate(body.road_id, body.type)
 
     incident = {
         "id": _next_id,
@@ -66,5 +86,8 @@ def update_incident(incident_id: int, body: IncidentUpdate) -> dict:
     incident = _incidents.get(incident_id)
     if incident is None:
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+    # Re-activating must not create a duplicate either.
+    if body.status == "active" and incident["status"] != "active":
+        _reject_duplicate(incident["road_id"], incident["type"], ignore_id=incident_id)
     incident["status"] = body.status
     return incident
