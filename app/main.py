@@ -5,8 +5,10 @@
 - /route      -> best route right now, computed by our Dijkstra (app/routing.py)
 Swagger UI at /docs is our demo interface.
 """
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse
 
 from app.graph import get_graph
 from app.incidents import get_active_incidents, router as incidents_router
@@ -24,9 +26,9 @@ app.include_router(incidents_router)
 
 
 @app.get("/", include_in_schema=False)
-def root() -> RedirectResponse:
-    """Send visitors straight to the Swagger UI."""
-    return RedirectResponse("/docs")
+def root() -> FileResponse:
+    """The visual map page (static/index.html). It only calls our own API."""
+    return FileResponse(Path(__file__).parent.parent / "static" / "index.html")
 
 
 @app.get("/graph", response_model=GraphResponse, response_model_by_alias=True, tags=["Graph"])

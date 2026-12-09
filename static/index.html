@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeRoute</title>
+<style>
+  /* Design tokens: neutral, flat surfaces, borders only. */
+  :root {
+    --charcoal: #333333;
+    --grey: #9B9B9B;
+    --silver: #C0C0C0;
+    --surface: #FAFAFA;
+    --card: #FFFFFF;
+    --line: #E4E4E4;
+    --text-2: #666666;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: var(--surface); color: var(--charcoal);
+    font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+  header { background: var(--card); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: baseline; gap: 16px; padding-top: 18px; padding-bottom: 18px; flex-wrap: wrap; }
+  .brand { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .tagline { color: var(--text-2); }
+  header nav { margin-left: auto; }
+  header a { color: var(--charcoal); font-weight: 500; text-decoration: none; border-bottom: 1px solid var(--silver); }
+  header a:hover { border-bottom-color: var(--charcoal); }
+
+  main.wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; padding-top: 24px; padding-bottom: 40px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .side { display: grid; gap: 24px; align-content: start; }
+  h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); margin: 0 0 14px; }
+
+  /* Map */
+  .map-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+  .map-head p { margin: 0; color: var(--text-2); }
+  svg { width: 100%; height: auto; display: block; }
+  .road { stroke: var(--silver); stroke-width: 4; stroke-linecap: round; cursor: pointer; transition: stroke .15s; }
+  .road:hover { stroke: var(--grey); }
+  .road.slow { stroke: var(--grey); stroke-width: 4; }
+  .road.closed { stroke: var(--silver); stroke-width: 3; stroke-dasharray: 2 8; }
+  .road.alt { stroke: var(--charcoal); stroke-width: 2.5; stroke-dasharray: 10 6; }
+  .road.route { stroke: var(--charcoal); stroke-width: 7; stroke-dasharray: none; }
+  .road.picked { stroke-width: 9; }
+  .rlabel { font-size: 11px; fill: var(--text-2); pointer-events: none; }
+  .rlabel.flag { font-weight: 600; fill: var(--charcoal); }
+  .node circle { fill: var(--card); stroke: var(--charcoal); stroke-width: 2; }
+  .node.on circle { fill: var(--charcoal); }
+  .node .id { font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; fill: var(--charcoal); }
+  .node.on .id { fill: var(--card); }
+  .node .name { font-size: 12px; text-anchor: middle; fill: var(--text-2); }
+  .key { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 12px; color: var(--text-2); font-size: 12px; }
+  .key span { display: inline-flex; align-items: center; gap: 8px; }
+  .key svg { width: 28px; height: 8px; }
+
+  /* Forms */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 6px; }
+  .field { margin-bottom: 12px; }
+  select, input[type=text] {
+    width: 100%; height: 40px; padding: 0 12px; font: inherit; color: var(--charcoal);
+    background: var(--card); border: 1px solid var(--silver); border-radius: 6px; appearance: none;
+  }
+  select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23333' stroke-width='1.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center; padding-right: 30px; }
+  select:focus, input:focus, button:focus-visible { outline: none; border-color: var(--charcoal); box-shadow: 0 0 0 1px var(--charcoal); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--charcoal); margin: 2px 0 0; cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: var(--charcoal); margin: 0; }
+  button.primary {
+    width: 100%; height: 40px; font: inherit; font-weight: 600; color: var(--card);
+    background: var(--charcoal); border: 1px solid var(--charcoal); border-radius: 6px; cursor: pointer;
+  }
+  button.primary:hover { background: #222; }
+
+  /* Route result */
+  .path { font-size: 22px; font-weight: 700; letter-spacing: 0.02em; margin: 18px 0 4px; word-break: break-word; }
+  .path-names { color: var(--text-2); margin-bottom: 16px; font-size: 13px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+  .stat small { display: block; font-size: 12px; color: var(--text-2); }
+  .stat b { font-size: 16px; }
+  .note { margin: 14px 0 0; font-size: 13px; color: var(--text-2); }
+  .note strong { color: var(--charcoal); }
+  .error { border: 2px solid var(--charcoal); border-radius: 6px; padding: 12px; margin-top: 16px; font-weight: 500; }
+  .form-error { font-size: 13px; margin-top: 10px; font-weight: 500; }
+
+  /* Incident list */
+  .incidents { display: grid; gap: 8px; }
+  .inc { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
+         border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+  .badge { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+           padding: 2px 8px; border-radius: 4px; border: 1px solid var(--grey); white-space: nowrap; }
+  .badge.closure { border: 2px solid var(--charcoal); }
+  .badge.accident { border: 1.5px solid var(--charcoal); }
+  .inc-text { min-width: 0; }
+  .inc-text b { display: block; }
+  .inc-text span { display: block; color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.link { font: inherit; font-size: 13px; font-weight: 600; color: var(--charcoal); background: none;
+                border: 1px solid var(--silver); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button.link:hover { border-color: var(--charcoal); }
+  .empty { color: var(--text-2); margin: 0; }
+
+  @media (max-width: 900px) {
+    main.wrap { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 480px) {
+    .wrap { padding: 0 14px; }
+    main.wrap { gap: 14px; padding-top: 14px; }
+    .side { gap: 14px; }
+    .panel { padding: 16px; }
+    .grid2 { grid-template-columns: 1fr; gap: 0; }
+    .path { font-size: 19px; }
+    header nav { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="brand">SafeRoute</span>
+    <span class="tagline">Emergency routing that avoids reported incidents</span>
+    <nav><a href="/docs" target="_blank" rel="noopener">API docs</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel">
+    <div class="map-head">
+      <h2 style="margin:0">City map</h2>
+      <p id="mapStatus">Loading map</p>
+    </div>
+    <svg id="map" viewBox="30 50 720 420" role="img" aria-label="Road network map"></svg>
+    <div class="key">
+      <span><svg viewBox="0 0 28 8"><line x1="2" y1="4" x2="26" y2="4" stroke="#333" stroke-width="5" stroke-linecap="round"/></svg>Best route</span>
+      <span><svg viewBox="0 0 28 8"><line x1="2" y1="4" x2="26" y2="4" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/></svg>Alternative</span>
+      <span><svg viewBox="0 0 28 8"><line x1="2" y1="4" x2="26" y2="4" stroke="#9B9B9B" stroke-width="4" stroke-linecap="round"/></svg>Incident on road</span>
+      <span><svg viewBox="0 0 28 8"><line x1="2" y1="4" x2="26" y2="4" stroke="#C0C0C0" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round"/></svg>Closed</span>
+    </div>
+  </section>
+
+  <div class="side">
+    <section class="panel">
+      <h2>Plan a route</h2>
+      <div class="grid2">
+        <div class="field"><label for="origin">From</label><select id="origin"></select></div>
+        <div class="field"><label for="destination">To</label><select id="destination"></select></div>
+      </div>
+      <label class="check"><input type="checkbox" id="alternatives"> Show a second-best route</label>
+      <div id="result"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Report an incident</h2>
+      <div class="grid2">
+        <div class="field"><label for="road">Road</label><select id="road"></select></div>
+        <div class="field"><label for="type">Type</label>
+          <select id="type">
+            <option value="accident">Accident</option>
+            <option value="obstruction">Obstruction</option>
+            <option value="congestion">Congestion</option>
+            <option value="closure">Closure</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="description">Details (optional)</label>
+        <input type="text" id="description" maxlength="200" placeholder="Two cars collided">
+      </div>
+      <button class="primary" id="report">Report incident</button>
+      <div id="reportError" class="form-error" role="alert"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Active incidents</h2>
+      <div id="incidents" class="incidents"><p class="empty">No incidents. All roads are clear.</p></div>
+    </section>
+  </div>
+</main>
+
+<script>
+// SafeRoute page: reads the map from /graph, routes from /route, and manages /incidents.
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const PENALTY_TEXT = { accident: "+100% cost", obstruction: "+50% cost", congestion: "+30% cost", closure: "road blocked" };
+let graph = null;
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.detail || "Something went wrong");
+  return body;
+}
+
+function svgEl(tag, attrs, parent) {
+  const node = document.createElementNS(NS, tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  parent.appendChild(node);
+  return node;
+}
+
+const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// Draw the road network: roads first, then intersections on top.
+function drawMap(route) {
+  const svg = $("map");
+  svg.innerHTML = "";
+  const nodes = Object.fromEntries(graph.nodes.map((n) => [n.id, n]));
+  const onRoute = new Set(route ? route.roads : []);
+  const onAlt = new Set(route && route.alternative ? route.alternative.roads : []);
+  const onPath = new Set(route ? route.path : []);
+
+  for (const road of graph.roads) {
+    const a = nodes[road.from], b = nodes[road.to];
+    const types = road.active_incidents.map((i) => i.type);
+    const closed = types.includes("closure");
+    let cls = "road";
+    if (closed) cls += " closed"; else if (types.length) cls += " slow";
+    if (onAlt.has(road.id)) cls += " alt";
+    if (onRoute.has(road.id)) cls += " route";
+    if ($("road").value === road.id) cls += " picked";
+
+    const line = svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: cls }, svg);
+    svgEl("title", {}, line).textContent = `${road.id}: ${a.name} to ${b.name}, ${road.distance} km. Click to report an incident here.`;
+    line.addEventListener("click", () => { $("road").value = road.id; drawMap(route); $("type").focus(); });
+
+    // Label sits at the middle of the road, nudged off the line.
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const label = svgEl("text", { x: mx + 6, y: my - 7, class: "rlabel" + (types.length ? " flag" : "") }, svg);
+    label.textContent = types.length ? `${road.id} ${closed ? "closed" : types.join(", ")}` : `${road.distance} km`;
+  }
+
+  for (const n of graph.nodes) {
+    const g = svgEl("g", { class: "node" + (onPath.has(n.id) ? " on" : "") }, svg);
+    svgEl("circle", { cx: n.x, cy: n.y, r: 15 }, g);
+    svgEl("text", { x: n.x, y: n.y, class: "id" }, g).textContent = n.id;
+    svgEl("text", { x: n.x, y: n.y + 31, class: "name" }, g).textContent = n.name;
+  }
+}
+
+// Fetch the live map and best route, then update every part of the page.
+async function refresh() {
+  graph = await api("/graph");
+  const params = new URLSearchParams({
+    origin: $("origin").value, destination: $("destination").value, alternatives: $("alternatives").checked,
+  });
+  const out = $("result");
+  try {
+    const r = await api("/route?" + params);
+    drawMap(r);
+    const names = r.path.map((id) => graph.nodes.find((n) => n.id === id).name).join(", ");
+    const list = (ids) => ids.length ? ids.map((i) => "#" + i).join(", ") : "None";
+    let html = `
+      <div class="path">${r.path.join(" → ")}</div>
+      <div class="path-names">${escape(names)}</div>
+      <div class="stats">
+        <div class="stat"><small>Distance</small><b>${r.total_distance} km</b></div>
+        <div class="stat"><small>Route cost</small><b>${r.total_cost}</b></div>
+        <div class="stat"><small>Incidents on route</small><b>${list(r.incidents_on_route)}</b></div>
+        <div class="stat"><small>Incidents avoided</small><b>${list(r.incidents_avoided)}</b></div>
+      </div>`;
+    if (r.alternative) {
+      html += `<p class="note"><strong>Second-best:</strong> ${r.alternative.path.join(" → ")}, ${r.alternative.total_distance} km, cost ${r.alternative.total_cost}</p>`;
+    } else if ($("alternatives").checked) {
+      html += `<p class="note">No different second route is available.</p>`;
+    }
+    out.innerHTML = html;
+    $("mapStatus").textContent = r.roads.length ? `${r.roads.length} roads on route` : "Already at destination";
+  } catch (e) {
+    drawMap(null);
+    out.innerHTML = `<div class="error">${escape(e.message)}</div>`;
+    $("mapStatus").textContent = "No route available";
+  }
+  await loadIncidents();
+}
+
+async function loadIncidents() {
+  const items = await api("/incidents?status=active");
+  const box = $("incidents");
+  if (!items.length) { box.innerHTML = '<p class="empty">No incidents. All roads are clear.</p>'; return; }
+  box.innerHTML = "";
+  for (const i of items) {
+    const road = graph.roads.find((r) => r.id === i.road_id);
+    const row = document.createElement("div");
+    row.className = "inc";
+    row.innerHTML = `
+      <span class="badge ${i.type}">${i.type}</span>
+      <div class="inc-text"><b>#${i.id} on ${i.road_id} (${road.from}–${road.to})</b>
+        <span>${escape(i.description || PENALTY_TEXT[i.type])}</span></div>`;
+    const btn = document.createElement("button");
+    btn.className = "link";
+    btn.textContent = "Resolve";
+    btn.onclick = async () => {
+      btn.disabled = true;
+      await api(`/incidents/${i.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "resolved" }) });
+      refresh();
+    };
+    row.appendChild(btn);
+    box.appendChild(row);
+  }
+}
+
+$("report").onclick = async () => {
+  $("reportError").textContent = "";
+  try {
+    await api("/incidents", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ road_id: $("road").value, type: $("type").value, description: $("description").value }) });
+    $("description").value = "";
+    refresh();
+  } catch (e) { $("reportError").textContent = e.message; }
+};
+
+// First load: fill the dropdowns, start with the demo route A to F.
+(async () => {
+  graph = await api("/graph");
+  for (const n of graph.nodes) {
+    $("origin").add(new Option(`${n.id}  ${n.name}`, n.id));
+    $("destination").add(new Option(`${n.id}  ${n.name}`, n.id));
+  }
+  for (const r of graph.roads) $("road").add(new Option(`${r.id}  ${r.from}–${r.to}, ${r.distance} km`, r.id));
+  $("origin").value = "A"; $("destination").value = "F"; $("road").value = "R2";
+  for (const id of ["origin", "destination", "alternatives"]) $(id).onchange = refresh;
+  $("road").onchange = refresh;
+  refresh();
+})();
+</script>
+</body>
+</html>
