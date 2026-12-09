@@ -85,7 +85,8 @@ def test_graph_has_all_nodes_and_roads():
     assert len(r2["active_incidents"]) == 1
 
 
-def test_root_redirects_to_docs():
-    response = client.get("/", follow_redirects=False)
-    assert response.status_code in (302, 307)
-    assert response.headers["location"] == "/docs"
+def test_root_serves_map_page():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "SafeRoute" in response.text
